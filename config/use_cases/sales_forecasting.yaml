@@ -1,0 +1,154 @@
+id: sales_forecasting
+name: Sales Forecasting
+description: >
+  Forecast next-month billed revenue by region and plan from monthly billing
+  history, with a chronological holdout.
+entity_id: region_plan_month
+target_column: revenue_next_month
+model_type: regression
+prediction_window_days: 30
+prediction_date: "2025-11-01"
+feature_sql: sql/sales/feature_extraction.sql
+analysis_sql_dir: sql/sales
+quality_sql_dir: sql/quality
+evaluation_metrics:
+  - mae
+  - rmse
+  - mape
+business_threshold: null
+baseline_model: last_value
+primary_model: random_forest
+agent_prompts:
+  executive_summary: prompts/sales_executive_summary.txt
+  recommendations: prompts/sales_recommendations.txt
+  kpi_explanation: prompts/sales_kpi_explanation.txt
+  pattern_id: prompts/sales_pattern_id.txt
+  qa: prompts/sales_qa.txt
+kpis:
+  - id: forecast_revenue
+    label: Forecast Revenue (GHS)
+    description: Predicted next-month recurring revenue
+  - id: mape
+    label: Forecast MAPE
+    description: Mean absolute percentage error on holdout months
+charts:
+  - revenue_trend
+  - forecast_vs_actual
+  - residual_distribution
+status: implemented
+narrative: >
+  Short-horizon recurring revenue forecast by plan and region, mainly for
+  capacity and collections planning.
+data_contract:
+  version: 2
+  mapping_policy: {minimum_similarity: 0.55, name_weight: 0.7, pattern_weight: 0.15, value_weight: 0.15}
+  normalization:
+    date_formats: ["%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%m/%d/%Y", "%d/%m/%Y"]
+    boolean:
+      true_values: ["true", "yes", "y", "1"]
+      false_values: ["false", "no", "n", "0"]
+  cleaning_options:
+    - {id: drop_duplicates, label: Drop exact duplicate rows, operation: drop_duplicates}
+    - {id: impute_numeric, label: Impute optional numeric values with the median, operation: impute_numeric_median}
+    - {id: standardize_labels, label: Trim and standardise categorical spacing, operation: standardize_labels}
+    - {id: cap_outliers, label: Cap numeric outliers using the IQR, operation: cap_outliers_iqr, multiplier: 1.5}
+  feature_policy:
+    eligible_types: [numeric, categorical, boolean, date]
+    max_categorical_cardinality: 30
+    leakage_terms: [revenue_next_month, target, label, outcome, forecast]
+    target_fields: [revenue_next_month]
+  derived_fields:
+    revenue_next_month:
+      table: billing_transactions
+      method: next_period_aggregate
+      output_type: numeric
+      grain: month
+      aggregation: sum
+      source_field: amount
+      required: true
+  quality_checks:
+    - {id: required_values, severity: blocker, applies_to: [id, date, numeric, categorical]}
+    - {id: primary_key_unique, severity: blocker, applies_to: [id]}
+    - {id: contract_range, severity: warning, applies_to: [numeric, date]}
+    - {id: allowed_values, severity: warning, applies_to: [categorical, boolean]}
+    - {id: minimum_rows, severity: blocker}
+  analysis_queries:
+    - {id: revenue_trend, template: 01_monthly_revenue_trend.sql, title: Monthly revenue trend, required_fields: [billing_transactions.txn_date, billing_transactions.amount], output_shape: time_series, chart_type: line, interpretation_template: "This dataset returned {{ row_count }} monthly observations. The first result contains {{ result }}."}
+    - {id: revenue_segments, template: 02_revenue_by_region_plan.sql, title: Revenue by region and plan, required_fields: [billing_transactions.amount, customers.region, subscriptions.plan_code], output_shape: grouped, chart_type: bar, interpretation_template: "This dataset returned {{ row_count }} revenue segments. The first result contains {{ result }}."}
+  minimum_rows: 8
+  history: {table: billing_transactions, field: txn_date, grain: month, minimum_periods: 6, minimum_consecutive_periods: 6}
+  tables:
+    customers:
+      table_name: customers
+      required: true
+      primary_key: customer_id
+      fields:
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id, account_id]}
+        full_name: {required: false, type: categorical, sensitive: true, synonyms: [name, customer_name]}
+        email: {required: false, type: categorical, sensitive: true, synonyms: [email_address]}
+        phone: {required: false, type: categorical, sensitive: true, synonyms: [phone_number]}
+        region: {required: true, type: categorical, synonyms: [location, territory, state, area]}
+        signup_date: {required: false, type: date, synonyms: [signup_dt, registration_date, joined_at]}
+        age_band: {required: false, type: categorical, synonyms: [age_group]}
+        gender: {required: false, type: categorical, synonyms: [sex]}
+    plans:
+      table_name: plans
+      required: true
+      primary_key: plan_code
+      fields:
+        plan_code: {required: true, type: id, synonyms: [plan_id, product_id, product_code]}
+        plan_name: {required: false, type: categorical, synonyms: [product, product_name, tier]}
+        monthly_price: {required: false, type: numeric, min: 0, synonyms: [price, monthly_charge, mrr]}
+        data_gb: {required: false, type: numeric, min: 0, synonyms: [data_limit]}
+        contract_months: {required: false, type: numeric, min: 0, synonyms: [contract_length, term_months]}
+    subscriptions:
+      table_name: subscriptions
+      required: true
+      primary_key: subscription_id
+      foreign_keys: [{field: customer_id, table: customers, reference: customer_id}, {field: plan_code, table: plans, reference: plan_code}]
+      fields:
+        subscription_id: {required: true, type: id, synonyms: [subscription, contract_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        plan_code: {required: true, type: id, synonyms: [plan_id, product_code]}
+        start_date: {required: true, type: date, synonyms: [start_dt, service_start]}
+        end_date: {required: false, type: date, synonyms: [end_dt, cancellation_date]}
+        status: {required: true, type: categorical, synonyms: [state, subscription_status]}
+        auto_renew: {required: false, type: boolean, synonyms: [renewal, auto_renewal]}
+    billing_transactions:
+      table_name: billing_transactions
+      required: true
+      minimum_rows: 8
+      primary_key: txn_id
+      foreign_keys: [{field: customer_id, table: customers, reference: customer_id}]
+      fields:
+        txn_id: {required: true, type: id, synonyms: [transaction_id, invoice_id, order_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id, account_id]}
+        txn_date: {required: true, type: date, synonyms: [transaction_date, sales_date, order_date, invoice_date, date, month]}
+        amount: {required: true, type: numeric, min: 0, unit: GHS, synonyms: [sales, revenue, total, sales_amount, monthly_revenue]}
+        status: {required: false, type: categorical, synonyms: [payment_status]}
+        days_late: {required: false, type: numeric, min: 0, synonyms: [late_days, overdue_days]}
+        region: {required: false, type: categorical, synonyms: [location, territory, area]}
+        plan_code: {required: false, type: id, synonyms: [plan, plan_id, product_code, product]}
+    usage_events:
+      table_name: usage_events
+      required: false
+      fields:
+        event_id: {required: true, type: id, synonyms: [usage_id, record_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        event_date: {required: true, type: date, synonyms: [usage_date]}
+        data_gb: {required: true, type: numeric, min: 0, synonyms: [data_used, usage_gb]}
+        voice_minutes: {required: true, type: numeric, min: 0, synonyms: [minutes, call_minutes]}
+    support_tickets:
+      table_name: support_tickets
+      required: false
+      fields:
+        ticket_id: {required: true, type: id, synonyms: [case_id, support_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        opened_at: {required: true, type: date, synonyms: [opened_date, created_at]}
+        closed_at: {required: false, type: date, synonyms: [closed_date, resolved_at]}
+        category: {required: true, type: categorical, synonyms: [issue_type, topic]}
+        severity: {required: true, type: categorical, synonyms: [priority, urgency]}
+        status: {required: true, type: categorical, synonyms: [ticket_status]}
+  validation:
+    history_granularity: month
+    minimum_consecutive_periods: 6

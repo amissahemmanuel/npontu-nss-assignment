@@ -1,0 +1,71 @@
+industries:
+  Telecom / ISP:
+    history_months: 12
+    tenure_log_mean: 5.9
+    tenure_log_sigma: 0.85
+    plan_weights: {BASIC: 0.38, PLUS: 0.32, PRO: 0.20, BIZ: 0.10}
+    plan_churn_risk: {BASIC: 0.15, PLUS: 0.11, PRO: 0.07, BIZ: 0.05}
+    regions: [Greater Accra, Ashanti, Western, Central, Eastern, Northern, Volta]
+    plans:
+      - {plan_code: BASIC, plan_name: Basic Connectivity, monthly_price: 49, data_gb: 50, contract_months: 12}
+      - {plan_code: PLUS, plan_name: Family Connectivity, monthly_price: 89, data_gb: 150, contract_months: 12}
+      - {plan_code: PRO, plan_name: Premium Connectivity, monthly_price: 149, data_gb: 500, contract_months: 24}
+      - {plan_code: BIZ, plan_name: Business Connectivity, monthly_price: 299, data_gb: 1000, contract_months: 24}
+    ticket_categories: [connectivity, billing, speed, outage, account]
+    severities: [low, medium, high, critical]
+  SaaS:
+    history_months: 18
+    tenure_log_mean: 5.6
+    tenure_log_sigma: 0.95
+    plan_weights: {STARTER: 0.42, TEAM: 0.34, BUSINESS: 0.18, ENTERPRISE: 0.06}
+    plan_churn_risk: {STARTER: 0.16, TEAM: 0.10, BUSINESS: 0.07, ENTERPRISE: 0.04}
+    regions: [West Africa, East Africa, Europe, North America, Asia Pacific]
+    plans:
+      - {plan_code: STARTER, plan_name: Starter Workspace, monthly_price: 29, data_gb: 25, contract_months: 1}
+      - {plan_code: TEAM, plan_name: Team Workspace, monthly_price: 99, data_gb: 100, contract_months: 12}
+      - {plan_code: BUSINESS, plan_name: Business Workspace, monthly_price: 249, data_gb: 500, contract_months: 12}
+      - {plan_code: ENTERPRISE, plan_name: Enterprise Workspace, monthly_price: 799, data_gb: 2000, contract_months: 24}
+    ticket_categories: [onboarding, integrations, billing, performance, access]
+    severities: [low, medium, high, critical]
+  Fintech:
+    history_months: 12
+    tenure_log_mean: 5.3
+    tenure_log_sigma: 1.0
+    plan_weights: {WALLET: 0.36, PERSONAL: 0.34, MERCHANT: 0.20, SME: 0.10}
+    plan_churn_risk: {WALLET: 0.15, PERSONAL: 0.12, MERCHANT: 0.08, SME: 0.06}
+    regions: [Greater Accra, Ashanti, Western, Central, Eastern, Northern, Volta]
+    plans:
+      - {plan_code: WALLET, plan_name: Digital Wallet, monthly_price: 0, data_gb: 10, contract_months: 1}
+      - {plan_code: PERSONAL, plan_name: Personal Account, monthly_price: 15, data_gb: 50, contract_months: 1}
+      - {plan_code: MERCHANT, plan_name: Merchant Account, monthly_price: 75, data_gb: 250, contract_months: 12}
+      - {plan_code: SME, plan_name: SME Finance Suite, monthly_price: 199, data_gb: 1000, contract_months: 12}
+    ticket_categories: [payments, verification, transfers, dispute, account]
+    severities: [low, medium, high, critical]
+  Retail:
+    history_months: 12
+    tenure_log_mean: 5.1
+    tenure_log_sigma: 1.0
+    plan_weights: {STANDARD: 0.45, PLUS: 0.30, PREMIUM: 0.18, WHOLESALE: 0.07}
+    plan_churn_risk: {STANDARD: 0.15, PLUS: 0.11, PREMIUM: 0.08, WHOLESALE: 0.05}
+    regions: [Greater Accra, Ashanti, Western, Central, Eastern, Northern, Volta]
+    plans:
+      - {plan_code: STANDARD, plan_name: Standard Membership, monthly_price: 10, data_gb: 20, contract_months: 1}
+      - {plan_code: PLUS, plan_name: Plus Membership, monthly_price: 35, data_gb: 80, contract_months: 3}
+      - {plan_code: PREMIUM, plan_name: Premium Membership, monthly_price: 89, data_gb: 250, contract_months: 12}
+      - {plan_code: WHOLESALE, plan_name: Wholesale Membership, monthly_price: 249, data_gb: 1000, contract_months: 12}
+    ticket_categories: [orders, delivery, returns, product, membership]
+    severities: [low, medium, high, critical]
+  Other:
+    history_months: 12
+    tenure_log_mean: 5.5
+    tenure_log_sigma: 0.9
+    plan_weights: {BASIC: 0.40, STANDARD: 0.32, PREMIUM: 0.20, BUSINESS: 0.08}
+    plan_churn_risk: {BASIC: 0.15, STANDARD: 0.11, PREMIUM: 0.07, BUSINESS: 0.05}
+    regions: [Region 1, Region 2, Region 3, Region 4]
+    plans:
+      - {plan_code: BASIC, plan_name: Basic Service, monthly_price: 25, data_gb: 25, contract_months: 1}
+      - {plan_code: STANDARD, plan_name: Standard Service, monthly_price: 75, data_gb: 100, contract_months: 6}
+      - {plan_code: PREMIUM, plan_name: Premium Service, monthly_price: 150, data_gb: 500, contract_months: 12}
+      - {plan_code: BUSINESS, plan_name: Business Service, monthly_price: 300, data_gb: 1500, contract_months: 12}
+    ticket_categories: [service, billing, delivery, quality, account]
+    severities: [low, medium, high, critical]

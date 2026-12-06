@@ -1,0 +1,177 @@
+id: churn_prediction
+name: Customer Churn Prediction
+description: >
+  Predict which active subscribers are likely to leave within 30 days of the
+  prediction date. Built around an ISP / subscription style business.
+entity_id: customer_id
+target_column: churned_30d
+model_type: classification
+prediction_window_days: 30
+prediction_date: "2025-11-01"
+feature_sql: sql/churn/feature_extraction.sql
+analysis_sql_dir: sql/churn
+quality_sql_dir: sql/quality
+evaluation_metrics:
+  - roc_auc
+  - pr_auc
+  - precision
+  - recall
+  - f1
+  - confusion_matrix
+business_threshold: 0.45
+baseline_model: logistic_regression
+primary_model: random_forest
+agent_prompts:
+  executive_summary: prompts/churn_executive_summary.txt
+  recommendations: prompts/churn_recommendations.txt
+  kpi_explanation: prompts/churn_kpi_explanation.txt
+  pattern_id: prompts/churn_pattern_id.txt
+  qa: prompts/churn_qa.txt
+kpis:
+  - id: customer_count
+    label: Active Customers
+    description: Active subscriptions at the prediction date
+  - id: churn_rate
+    label: Observed 30d Churn Rate
+    description: Share of active customers who churned within 30 days
+  - id: revenue_at_risk
+    label: Revenue at Risk (GHS)
+    description: Monthly recurring revenue from high-risk customers
+  - id: high_risk_count
+    label: High-Risk Customers
+    description: Customers above the business risk threshold
+charts:
+  - churn_by_plan
+  - churn_by_region
+  - risk_distribution
+  - roc_curve
+  - feature_importance
+  - top_at_risk
+narrative: >
+  Sample story: a Ghanaian ISP with home/business plans across a few regions.
+  Goal is to spot at-risk customers early using usage, payments and tickets.
+data_contract:
+  version: 2
+  mapping_policy: {minimum_similarity: 0.55, name_weight: 0.7, pattern_weight: 0.15, value_weight: 0.15}
+  normalization:
+    date_formats: ["%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%m/%d/%Y", "%d/%m/%Y"]
+    boolean:
+      true_values: ["true", "yes", "y", "1"]
+      false_values: ["false", "no", "n", "0"]
+  cleaning_options:
+    - {id: drop_duplicates, label: Drop exact duplicate rows, operation: drop_duplicates}
+    - {id: impute_numeric, label: Impute optional numeric values with the median, operation: impute_numeric_median}
+    - {id: standardize_labels, label: Trim and standardise categorical spacing, operation: standardize_labels}
+    - {id: cap_outliers, label: Cap numeric outliers using the IQR, operation: cap_outliers_iqr, multiplier: 1.5}
+  feature_policy:
+    eligible_types: [numeric, categorical, boolean, date]
+    max_categorical_cardinality: 30
+    leakage_terms: [churn, target, label, outcome, exited, cancelled, canceled]
+    target_fields: [churned_30d]
+  derived_fields:
+    churned_30d:
+      table: subscriptions
+      source_field: end_date
+      method: date_window
+      output_type: boolean
+      snapshot_date: "2025-11-01"
+      window_days: 30
+      required: true
+      positive_values: [1]
+      negative_values: [0]
+      parameters:
+        snapshot_date: {type: date, label: Snapshot date}
+        window_days: {type: integer, label: Outcome window in days}
+      parameter_ranges:
+        window_days: {min: 1, max: 120}
+  quality_checks:
+    - {id: required_values, severity: blocker, applies_to: [id, date, numeric, categorical]}
+    - {id: primary_key_unique, severity: blocker, applies_to: [id]}
+    - {id: contract_range, severity: warning, applies_to: [numeric, date]}
+    - {id: allowed_values, severity: warning, applies_to: [categorical, boolean]}
+    - {id: minimum_rows, severity: blocker}
+  analysis_queries:
+    - {id: churn_plan, template: 01_churn_rate_by_plan.sql, title: Churn rate by plan, required_fields: [subscriptions.status, subscriptions.plan_code, plans.monthly_price], output_shape: grouped, chart_type: bar, interpretation_template: "This dataset returned {{ row_count }} plan groups. The first result contains {{ result }}."}
+    - {id: churn_tenure_region, template: 02_churn_by_tenure_region.sql, title: Churn by tenure and region, required_fields: [subscriptions.status, customers.region], output_shape: grouped, chart_type: bar, interpretation_template: "This dataset returned {{ row_count }} tenure and region groups. The first result contains {{ result }}."}
+    - {id: payment_support, template: 03_late_payments_and_tickets.sql, title: Payment and support patterns, required_fields: [billing_transactions.status, support_tickets.severity], output_shape: grouped, chart_type: table, interpretation_template: "This dataset returned {{ row_count }} payment and support groups. The first result contains {{ result }}."}
+    - {id: usage_trends, template: 04_usage_deciles_and_trends.sql, title: Usage trends, required_fields: [usage_events.data_gb, usage_events.event_date], output_shape: grouped, chart_type: bar, interpretation_template: "This dataset returned {{ row_count }} usage segments. The first result contains {{ result }}."}
+    - {id: revenue_risk, template: 05_revenue_at_risk.sql, title: Revenue at risk, required_fields: [subscriptions.status, plans.monthly_price], output_shape: summary, chart_type: metric, interpretation_template: "This dataset returned {{ row_count }} revenue-risk summaries. The first result contains {{ result }}."}
+  minimum_rows: 100
+  history: {table: billing_transactions, field: txn_date, minimum_days: 90}
+  target_viability: {target: churned_30d, minimum_classes: 2}
+  tables:
+    customers:
+      table_name: customers
+      required: true
+      minimum_rows: 100
+      primary_key: customer_id
+      fields:
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id, account_id]}
+        full_name: {required: false, type: categorical, sensitive: true, synonyms: [name, customer_name]}
+        email: {required: false, type: categorical, sensitive: true, synonyms: [email_address]}
+        phone: {required: false, type: categorical, sensitive: true, synonyms: [phone_number, mobile]}
+        region: {required: true, type: categorical, synonyms: [location, territory, state, area]}
+        signup_date: {required: true, type: date, synonyms: [signup_dt, registration_date, joined_at, customer_since]}
+        age_band: {required: false, type: categorical, synonyms: [age_group]}
+        gender: {required: false, type: categorical, synonyms: [sex]}
+    plans:
+      table_name: plans
+      required: true
+      primary_key: plan_code
+      fields:
+        plan_code: {required: true, type: id, synonyms: [plan_id, product_id, product_code]}
+        plan_name: {required: false, type: categorical, synonyms: [plan, product, product_name, tier]}
+        monthly_price: {required: true, type: numeric, min: 0, unit: GHS, synonyms: [price, monthly_charge, mrr]}
+        data_gb: {required: false, type: numeric, min: 0, synonyms: [data_limit]}
+        contract_months: {required: false, type: numeric, min: 0, synonyms: [contract_length, term_months]}
+    subscriptions:
+      table_name: subscriptions
+      required: true
+      minimum_rows: 100
+      primary_key: subscription_id
+      foreign_keys: [{field: customer_id, table: customers, reference: customer_id}, {field: plan_code, table: plans, reference: plan_code}]
+      fields:
+        subscription_id: {required: true, type: id, synonyms: [subscription, contract_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        plan_code: {required: true, type: id, synonyms: [plan_id, product_code]}
+        start_date: {required: true, type: date, synonyms: [start_dt, service_start]}
+        end_date: {required: false, type: date, synonyms: [end_dt, cancellation_date, cancel_date]}
+        status: {required: true, type: categorical, allowed_values: [active, churned, suspended], synonyms: [state, subscription_status]}
+        auto_renew: {required: false, type: boolean, synonyms: [renewal, auto_renewal]}
+    billing_transactions:
+      table_name: billing_transactions
+      required: false
+      minimum_rows: 0
+      primary_key: txn_id
+      foreign_keys: [{field: customer_id, table: customers, reference: customer_id}]
+      fields:
+        txn_id: {required: true, type: id, synonyms: [transaction_id, invoice_id, payment_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        txn_date: {required: true, type: date, synonyms: [transaction_date, payment_date, invoice_date, date]}
+        amount: {required: true, type: numeric, min: 0, synonyms: [sales, revenue, charge, total]}
+        status: {required: true, type: categorical, allowed_values: [paid, late, failed], synonyms: [payment_status]}
+        days_late: {required: false, type: numeric, min: 0, synonyms: [late_days, overdue_days]}
+    usage_events:
+      table_name: usage_events
+      required: false
+      primary_key: event_id
+      foreign_keys: [{field: customer_id, table: customers, reference: customer_id}]
+      fields:
+        event_id: {required: true, type: id, synonyms: [usage_id, record_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        event_date: {required: true, type: date, synonyms: [usage_date, event_dt]}
+        data_gb: {required: true, type: numeric, min: 0, synonyms: [data_used, usage_gb]}
+        voice_minutes: {required: true, type: numeric, min: 0, synonyms: [minutes, call_minutes]}
+    support_tickets:
+      table_name: support_tickets
+      required: false
+      primary_key: ticket_id
+      foreign_keys: [{field: customer_id, table: customers, reference: customer_id}]
+      fields:
+        ticket_id: {required: true, type: id, synonyms: [case_id, support_id]}
+        customer_id: {required: true, type: id, synonyms: [cust_id, client_id, subscriber_id]}
+        opened_at: {required: true, type: date, synonyms: [opened_date, created_at]}
+        closed_at: {required: false, type: date, synonyms: [closed_date, resolved_at]}
+        category: {required: true, type: categorical, synonyms: [issue_type, topic]}
+        severity: {required: true, type: categorical, allowed_values: [low, medium, high, critical], synonyms: [priority, urgency]}
+        status: {required: true, type: categorical, allowed_values: [open, closed, resolved], synonyms: [ticket_status]}

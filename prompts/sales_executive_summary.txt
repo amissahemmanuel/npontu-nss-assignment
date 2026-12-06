@@ -1,0 +1,1 @@
+Summarise the next-month revenue forecast using only CONTEXT. Include the period and the biggest segments.
